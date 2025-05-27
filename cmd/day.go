@@ -182,6 +182,12 @@ func newDayTemplate() *template.Template {
 - [ ] WFH expenses in Concur
 {{-  end }}
 
+## Health
+
+- [ ] gym
+- [ ] walk
+- [ ] water count: 0
+
 ## What do you want to accomplish today?
 
 - [ ]
