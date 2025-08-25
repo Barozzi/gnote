@@ -172,6 +172,7 @@ func newDayTemplate() *template.Template {
 - [ ] check calendar
 - [ ] check Slack
 - [ ] check home todo
+- [ ] one dependabot pr
 {{- if .ShowTimesheet }}
 - [ ] time sheet
 {{-  end }}
