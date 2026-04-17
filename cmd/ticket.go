@@ -97,6 +97,15 @@ func (g *InvestigationFileGenerator) Generate(ticketArgs TicketArgs, cfg *config
 }
 
 // DescFileGenerator concrete implementation
+type PrChecklistGenerator struct{ TemplateInfo }
+
+func (g *PrChecklistGenerator) Generate(ticketArgs TicketArgs, cfg *config.Config) error {
+	projectPath := fmt.Sprintf("%s/%s/%s", cfg.VaultPath, cfg.ProjectsPath, ticketArgs.Ticket)
+	prChecklistPath := fmt.Sprintf("%s/pr-checklist.md", projectPath)
+	return writeProjectFile(g.template, ticketArgs, prChecklistPath)
+}
+
+// DescFileGenerator concrete implementation
 type EstimateFileGenerator struct{ TemplateInfo }
 
 func (g *EstimateFileGenerator) Generate(ticketArgs TicketArgs, cfg *config.Config) error {
@@ -158,12 +167,13 @@ var ticketCmd = &cobra.Command{
 			return
 		}
 
-		todoGenerator := &TodoFileGenerator{TemplateInfo{todoTemplate()}}
+		// todoGenerator := &TodoFileGenerator{TemplateInfo{todoTemplate()}}
 		descGenerator := &DescFileGenerator{TemplateInfo{descTemplate()}}
-		estimateGenerator := &EstimateFileGenerator{TemplateInfo{estimateTemplate()}}
+		// estimateGenerator := &EstimateFileGenerator{TemplateInfo{estimateTemplate()}}
+		prChecklistGenerator := &PrChecklistGenerator{TemplateInfo{prChecklistTemplate()}}
 		investigationGenerator := &InvestigationFileGenerator{TemplateInfo{investigationTemplate()}}
 
-		creator := NewProjectCreator(cfg, []FileGenerator{todoGenerator, descGenerator, estimateGenerator, investigationGenerator})
+		creator := NewProjectCreator(cfg, []FileGenerator{descGenerator, prChecklistGenerator, investigationGenerator})
 
 		err = creator.CreateProject(ticketArgs)
 		if err != nil {
@@ -246,6 +256,42 @@ func todoTemplate() *template.Template {
 	return template.Must(template.New("TodoTemplate").Parse(todoTemplate))
 }
 
+func prChecklistTemplate() *template.Template {
+	const todoTemplate = `# [[{{.Ticket}}]] - Pre-review PR checklist
+
+## Description of change
+
+TODO
+
+## Validation
+
+### Is this a backend pr?
+
+	- [ ] yes (if yes, it must be deployed and validated on a dev environment)
+	- [ ] no
+
+### Has this change been validated on a deployed environment?
+
+	- [ ] yes
+	- [ ] no
+
+### Does this change require more than unit tests?
+
+	- [ ] yes
+	- [ ] no
+
+## Describe how the reviewer can validate that this change works without error.
+
+TODO
+
+## On a scale of 1 to 10, how much fun was it to work on this change?
+
+TODO
+
+
+`
+	return template.Must(template.New("TodoTemplate").Parse(todoTemplate))
+}
 func writeProjectFile(ticketT *template.Template, ticketArgs TicketArgs, fpath string) error {
 	var file *os.File
 	_, err := os.Stat(fpath)

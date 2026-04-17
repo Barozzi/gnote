@@ -172,16 +172,25 @@ func newDayTemplate() *template.Template {
 - [ ] check calendar
 - [ ] check Slack
 - [ ] check home todo
-- [ ] one dependabot pr
 {{- if .ShowTimesheet }}
 - [ ] time sheet
 {{-  end }}
 {{- if .ShowWorkingWednesday}}
+- [ ] Surfing?
 - [ ] working Wednesday
+- [ ] dusting
+- [ ] water plants
 {{-  end }}
 {{- if .ShowExpenseTodo}}
 - [ ] WFH expenses in Concur
 {{-  end }}
+
+## Pomodoros
+
+- [ ]
+- [ ]
+- [ ]
+- [ ]
 
 ## What do you want to accomplish today?
 
