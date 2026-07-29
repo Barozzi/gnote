@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
 	"time"
 
@@ -145,6 +146,34 @@ func previousBusinessDay(t time.Time) time.Time {
 		prev = prev.AddDate(0, 0, -1)
 	}
 	return prev
+}
+
+// extractSection returns the trimmed block of lines found under the given
+// markdown heading (matched exactly, after trimming whitespace), stopping at
+// the next "## " heading or end of file. Returns "" if the heading isn't found.
+func extractSection(content string, heading string) string {
+	lines := strings.Split(content, "\n")
+
+	start := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) == heading {
+			start = i + 1
+			break
+		}
+	}
+	if start == -1 {
+		return ""
+	}
+
+	end := len(lines)
+	for i := start; i < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "## ") {
+			end = i
+			break
+		}
+	}
+
+	return strings.TrimSpace(strings.Join(lines[start:end], "\n"))
 }
 
 func isLastWeekdayOfMonth(date time.Time) bool {

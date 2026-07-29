@@ -125,6 +125,74 @@ func TestPreviousBusinessDay(t *testing.T) {
 	}
 }
 
+func TestExtractSection(t *testing.T) {
+	testCases := []struct {
+		name     string
+		content  string
+		heading  string
+		expected string
+	}{
+		{
+			name: "heading with content followed by another section",
+			content: `# Monday, 1 January 1970
+
+## What do you want to accomplish today?
+
+- [ ] Task A
+- [ ] Task B
+
+## Some other section
+
+- [ ] irrelevant
+`,
+			heading:  "## What do you want to accomplish today?",
+			expected: "- [ ] Task A\n- [ ] Task B",
+		},
+		{
+			name: "heading at end of file",
+			content: `# Monday, 1 January 1970
+
+## What do you want to accomplish today?
+
+- [ ] Only task
+`,
+			heading:  "## What do you want to accomplish today?",
+			expected: "- [ ] Only task",
+		},
+		{
+			name: "heading present but empty",
+			content: `# Monday, 1 January 1970
+
+## What do you want to accomplish today?
+
+## Some other section
+`,
+			heading:  "## What do you want to accomplish today?",
+			expected: "",
+		},
+		{
+			name: "heading not found",
+			content: `# Monday, 1 January 1970
+
+## Some other section
+
+- [ ] irrelevant
+`,
+			heading:  "## What do you want to accomplish today?",
+			expected: "",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := extractSection(tc.content, tc.heading)
+			if result != tc.expected {
+				t.Errorf("Expected %q, but got %q", tc.expected, result)
+			}
+		})
+	}
+}
+
 // MockConfigReader allows us to control the config values during testing
 type MockConfigReader struct {
 	Config config.Config
