@@ -19,6 +19,7 @@ type DayArgs struct {
 	ShowTimesheet        bool
 	ShowWorkingWednesday bool
 	ShowExpenseTodo      bool
+	YesterdayGoals       string
 }
 
 type Editor interface {
@@ -48,7 +49,15 @@ var dayCmd = &cobra.Command{
 	Short: "Create a new DevLog for the current day.",
 	Run: func(cmd *cobra.Command, args []string) {
 		timeNow := time.Now()
-		dayArgs := buildDayArgs(timeNow)
+
+		cfg, err := config.ReadConfig()
+		if err != nil {
+			fmt.Printf("Failed to read config: %s\n", err)
+			os.Exit(1)
+		}
+
+		yesterdayGoals := readYesterdayGoals(cfg, timeNow)
+		dayArgs := buildDayArgs(timeNow, yesterdayGoals)
 
 		filePath, err := createDayFile(dayArgs, timeNow)
 		if err != nil {
@@ -64,7 +73,7 @@ var dayCmd = &cobra.Command{
 	},
 }
 
-func buildDayArgs(timeNow time.Time) DayArgs {
+func buildDayArgs(timeNow time.Time, yesterdayGoals string) DayArgs {
 	formattedDay := fmt.Sprintf("%s, %d %s %d\n", timeNow.Weekday(), timeNow.Day(), timeNow.Month().String(), timeNow.Year())
 	showTimesheet := timeNow.Weekday() == time.Friday
 	showWorkingWednesday := timeNow.Weekday() == time.Wednesday
@@ -74,7 +83,31 @@ func buildDayArgs(timeNow time.Time) DayArgs {
 		ShowTimesheet:        showTimesheet,
 		ShowWorkingWednesday: showWorkingWednesday,
 		ShowExpenseTodo:      showExpenseTodo,
+		YesterdayGoals:       yesterdayGoals,
 	}
+}
+
+// dayFilePath computes the path to a day's note file, organized into the
+// configured vault's year/quarter subfolder.
+func dayFilePath(cfg *config.Config, t time.Time) string {
+	quarterFolder := fmt.Sprintf("%d_Q%d", t.Year(), getQuarter(t))
+	folderPath := filepath.Join(cfg.VaultPath, cfg.DayPath, quarterFolder)
+	return filepath.Join(folderPath, fmt.Sprintf("%d-%d-%d.md", t.Month(), t.Day(), t.Year()))
+}
+
+// readYesterdayGoals looks up the previous business day's note and pulls out
+// its "What do you want to accomplish today?" list so it can be carried
+// forward. Returns "" if that note doesn't exist or has no such section.
+func readYesterdayGoals(cfg *config.Config, timeNow time.Time) string {
+	prevDay := previousBusinessDay(timeNow)
+	filePath := dayFilePath(cfg, prevDay)
+
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return ""
+	}
+
+	return extractSection(string(content), "## What do you want to accomplish today?")
 }
 
 func createDayFile(args DayArgs, timeNow time.Time) (string, error) {
@@ -83,18 +116,13 @@ func createDayFile(args DayArgs, timeNow time.Time) (string, error) {
 		return "", err
 	}
 
-	year := timeNow.Year()
-	quarter := getQuarter(timeNow)
-	quarterFolder := fmt.Sprintf("%d_Q%d", year, quarter)
-
-	folderPath := filepath.Join(cfg.VaultPath, cfg.DayPath, quarterFolder)
+	filePath := dayFilePath(cfg, timeNow)
+	folderPath := filepath.Dir(filePath)
 
 	// Create the folder if it doesn't exist
 	if err := os.MkdirAll(folderPath, 0755); err != nil {
 		return "", err
 	}
-
-	filePath := filepath.Join(folderPath, fmt.Sprintf("%d-%d-%d.md", timeNow.Month(), timeNow.Day(), timeNow.Year()))
 
 	_, err = os.Stat(filePath)
 	if err == nil {
@@ -223,6 +251,12 @@ func newDayTemplate() *template.Template {
 {{- if .ShowExpenseTodo}}
 - [ ] WFH expenses in Concur
 {{-  end }}
+
+## Yesterday's goals
+{{- if .YesterdayGoals }}
+
+{{.YesterdayGoals}}
+{{- end }}
 
 ## What do you want to accomplish today?
 

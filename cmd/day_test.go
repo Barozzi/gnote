@@ -61,7 +61,7 @@ func TestBuildDayArgs(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			args := buildDayArgs(tc.date)
+			args := buildDayArgs(tc.date, "- [ ] carried over goal")
 
 			if args.Day != tc.expectedDay {
 				t.Errorf("Expected Day to be %q, but got %q", tc.expectedDay, args.Day)
@@ -77,6 +77,10 @@ func TestBuildDayArgs(t *testing.T) {
 
 			if args.ShowExpenseTodo != tc.showExpense {
 				t.Errorf("Expected ShowExpenseTodo to be %t, but got %t", tc.showExpense, args.ShowExpenseTodo)
+			}
+
+			if args.YesterdayGoals != "- [ ] carried over goal" {
+				t.Errorf("Expected YesterdayGoals to be passed through, but got %q", args.YesterdayGoals)
 			}
 		})
 	}
@@ -191,6 +195,77 @@ func TestExtractSection(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDayFilePath(t *testing.T) {
+	cfg := &config.Config{
+		VaultPath: "/vault",
+		DayPath:   "days",
+	}
+
+	testCases := []struct {
+		name     string
+		date     time.Time
+		expected string
+	}{
+		{
+			name:     "Q1 date",
+			date:     time.Date(1970, time.January, 25, 12, 0, 0, 0, time.UTC),
+			expected: filepath.Join("/vault", "days", "1970_Q1", "1-25-1970.md"),
+		},
+		{
+			name:     "Q4 date",
+			date:     time.Date(1970, time.December, 1, 12, 0, 0, 0, time.UTC),
+			expected: filepath.Join("/vault", "days", "1970_Q4", "12-1-1970.md"),
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := dayFilePath(cfg, tc.date)
+			if result != tc.expected {
+				t.Errorf("Expected %q, but got %q", tc.expected, result)
+			}
+		})
+	}
+}
+
+func TestReadYesterdayGoals(t *testing.T) {
+	t.Run("returns previous business day's goals section", func(t *testing.T) {
+		tempDir := t.TempDir()
+		cfg := &config.Config{VaultPath: tempDir, DayPath: "days"}
+
+		// Tuesday, so previous business day is Monday 1970-01-05.
+		today := time.Date(1970, time.January, 6, 12, 0, 0, 0, time.UTC)
+		monday := time.Date(1970, time.January, 5, 12, 0, 0, 0, time.UTC)
+
+		prevFilePath := dayFilePath(cfg, monday)
+		if err := os.MkdirAll(filepath.Dir(prevFilePath), 0755); err != nil {
+			t.Fatalf("failed to create dir: %v", err)
+		}
+		prevContent := "# Monday, 5 January 1970\n\n## What do you want to accomplish today?\n\n- [ ] Ship the feature\n"
+		if err := os.WriteFile(prevFilePath, []byte(prevContent), 0644); err != nil {
+			t.Fatalf("failed to write previous day file: %v", err)
+		}
+
+		result := readYesterdayGoals(cfg, today)
+		expected := "- [ ] Ship the feature"
+		if result != expected {
+			t.Errorf("Expected %q, but got %q", expected, result)
+		}
+	})
+
+	t.Run("returns empty string when previous day file is missing", func(t *testing.T) {
+		tempDir := t.TempDir()
+		cfg := &config.Config{VaultPath: tempDir, DayPath: "days"}
+
+		today := time.Date(1970, time.January, 6, 12, 0, 0, 0, time.UTC)
+
+		result := readYesterdayGoals(cfg, today)
+		if result != "" {
+			t.Errorf("Expected empty string, but got %q", result)
+		}
+	})
 }
 
 // MockConfigReader allows us to control the config values during testing
