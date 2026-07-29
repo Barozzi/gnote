@@ -137,6 +137,16 @@ func getQuarter(date time.Time) int {
 	}
 }
 
+// previousBusinessDay walks back one calendar day from t, then continues
+// walking back over any Saturday/Sunday so it always lands on a weekday.
+func previousBusinessDay(t time.Time) time.Time {
+	prev := t.AddDate(0, 0, -1)
+	for prev.Weekday() == time.Saturday || prev.Weekday() == time.Sunday {
+		prev = prev.AddDate(0, 0, -1)
+	}
+	return prev
+}
+
 func isLastWeekdayOfMonth(date time.Time) bool {
 	// Get the last day of the month
 	// Using the zeroth day trick to get the last day of month

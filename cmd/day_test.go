@@ -82,6 +82,49 @@ func TestBuildDayArgs(t *testing.T) {
 	}
 }
 
+func TestPreviousBusinessDay(t *testing.T) {
+	testCases := []struct {
+		name     string
+		date     time.Time
+		expected time.Time
+	}{
+		{
+			name:     "Tuesday goes back to Monday",
+			date:     time.Date(1970, time.January, 6, 12, 0, 0, 0, time.UTC),
+			expected: time.Date(1970, time.January, 5, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			name:     "Monday goes back to Friday",
+			date:     time.Date(1970, time.January, 5, 12, 0, 0, 0, time.UTC),
+			expected: time.Date(1970, time.January, 2, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			name:     "Sunday goes back to Friday",
+			date:     time.Date(1970, time.January, 4, 12, 0, 0, 0, time.UTC),
+			expected: time.Date(1970, time.January, 2, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			name:     "Saturday goes back to Friday",
+			date:     time.Date(1970, time.January, 3, 12, 0, 0, 0, time.UTC),
+			expected: time.Date(1970, time.January, 2, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			name:     "Month rollover, Wednesday goes back to Tuesday",
+			date:     time.Date(1970, time.February, 4, 12, 0, 0, 0, time.UTC),
+			expected: time.Date(1970, time.February, 3, 12, 0, 0, 0, time.UTC),
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := previousBusinessDay(tc.date)
+			if !result.Equal(tc.expected) {
+				t.Errorf("Expected %v, but got %v", tc.expected, result)
+			}
+		})
+	}
+}
+
 // MockConfigReader allows us to control the config values during testing
 type MockConfigReader struct {
 	Config config.Config
