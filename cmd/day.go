@@ -185,13 +185,6 @@ func newDayTemplate() *template.Template {
 - [ ] WFH expenses in Concur
 {{-  end }}
 
-## Pomodoros
-
-- [ ]
-- [ ]
-- [ ]
-- [ ]
-
 ## What do you want to accomplish today?
 
 - [ ]
