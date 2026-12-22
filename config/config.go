@@ -23,18 +23,17 @@ func ReadConfig() (*Config, error) {
 		return ReadConfigMock()
 	}
 	usr, err := user.Current()
-	file, err := os.Open(fmt.Sprintf("%s/.config/gnote/gnote.yaml", usr.HomeDir))
+	path := fmt.Sprintf("%s/.config/gnote/gnote.yaml", usr.HomeDir)
+	file, err := os.Open(path)
 	if err != nil {
-		fmt.Println("ReadConfig: failed to open file.", usr.HomeDir)
-		return nil, err
+		return nil, fmt.Errorf("load config file: %w", err)
 	}
 	defer file.Close()
 
 	var config Config
 	decoder := yaml.NewDecoder(file)
 	if err := decoder.Decode(&config); err != nil {
-		fmt.Println("ReadConfig: failed to parse yaml")
-		return nil, err
+		return nil, fmt.Errorf("parse config file %s: %w", path, err)
 	}
 
 	return &config, nil
