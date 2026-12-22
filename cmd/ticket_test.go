@@ -181,6 +181,26 @@ func TestTicketFlagsCreateProjectWithoutPrompting(t *testing.T) {
 	}
 }
 
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) {
+	return 0, errors.New("broken pipe")
+}
+
+func TestTicketFailsWhenThePathCannotBePrinted(t *testing.T) {
+	useTempVault(t)
+	command := newTicketCmd(&fakeForm{})
+	command.SetOut(brokenWriter{})
+	command.SetErr(&bytes.Buffer{})
+	command.SetArgs([]string{"--ticket", "ABC-123"})
+
+	err := command.Execute()
+
+	if err == nil || !strings.Contains(err.Error(), "broken pipe") {
+		t.Errorf("expected the write error, got %v", err)
+	}
+}
+
 func TestTicketWithoutFlagsUsesTheForm(t *testing.T) {
 	folder := filepath.Join(useTempVault(t), "ABC-123")
 	form := &fakeForm{ticketArgs: TicketArgs{Ticket: "ABC-123"}}

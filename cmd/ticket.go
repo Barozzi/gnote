@@ -248,7 +248,9 @@ folder is never changed.`,
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), projectPath)
+			if _, err := fmt.Fprintln(cmd.OutOrStdout(), projectPath); err != nil {
+				return fmt.Errorf("printing project path: %w", err)
+			}
 			return nil
 		},
 	}
@@ -339,8 +341,7 @@ func writeProjectFile(ticketT *template.Template, ticketArgs TicketArgs, fpath s
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	return ticketT.Execute(file, ticketArgs)
+	return errors.Join(ticketT.Execute(file, ticketArgs), file.Close())
 }
 
 func createProjectFolder(projectPath string) error {
