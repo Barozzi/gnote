@@ -26,13 +26,27 @@ type UserInputCollector interface {
 	Collect() (TicketArgs, error)
 }
 
+func newTicketArgs(ticket, link string, estimate int) TicketArgs {
+	tag := strings.ReplaceAll(link, " ", "_")
+	return TicketArgs{Ticket: ticket, Tag: tag, Link: link, Estimate: estimate}
+}
+
+// FlagInputCollector takes ticket details from command line flags
+type FlagInputCollector struct {
+	Ticket string
+	Tag    string
+}
+
+func (f *FlagInputCollector) Collect() (TicketArgs, error) {
+	return newTicketArgs(f.Ticket, f.Tag, 0), nil
+}
+
 // HuhInputCollector concrete implementation
 type HuhInputCollector struct{}
 
 func (h *HuhInputCollector) Collect() (TicketArgs, error) {
 	var (
 		ticket   string
-		tag      string
 		link     string
 		estimate int
 	)
@@ -58,8 +72,7 @@ func (h *HuhInputCollector) Collect() (TicketArgs, error) {
 	if err != nil {
 		return TicketArgs{}, err
 	}
-	tag = strings.Replace(link, " ", "_", -1)
-	return TicketArgs{ticket, tag, link, estimate}, nil
+	return newTicketArgs(ticket, link, estimate), nil
 }
 
 // FileGenerator interface
@@ -153,8 +166,20 @@ func validateTicketName(ticket string) error {
 	return nil
 }
 
+func chooseCollector(cmd *cobra.Command, fromFlags, fromForm UserInputCollector) (UserInputCollector, error) {
+	switch {
+	case cmd.Flags().Changed("ticket"):
+		return fromFlags, nil
+	case cmd.Flags().Changed("tag"):
+		return nil, errors.New("--tag requires --ticket")
+	default:
+		return fromForm, nil
+	}
+}
+
 func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
-	return &cobra.Command{
+	flagCollector := &FlagInputCollector{}
+	command := &cobra.Command{
 		Use:   "ticket",
 		Short: "Create a new project folder populated with default files",
 		Long: `Follow a prompt to create a project folder containing:
@@ -163,15 +188,21 @@ func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
   3. TODO file
   4. Possibly, Estimate file
   `,
+		// Rejects the leftover words of an unquoted --ticket value.
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Errors from here on are not usage mistakes.
 			cmd.SilenceUsage = true
 
+			collector, err := chooseCollector(cmd, flagCollector, formCollector)
+			if err != nil {
+				return err
+			}
 			cfg, err := config.ReadConfig()
 			if err != nil {
 				return fmt.Errorf("reading config: %w", err)
 			}
-			ticketArgs, err := formCollector.Collect()
+			ticketArgs, err := collector.Collect()
 			if err != nil {
 				return fmt.Errorf("collecting ticket details: %w", err)
 			}
@@ -191,6 +222,9 @@ func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
 			return nil
 		},
 	}
+	command.Flags().StringVar(&flagCollector.Ticket, "ticket", "", "ticket name, used as the folder name; skips the form")
+	command.Flags().StringVar(&flagCollector.Tag, "tag", "", "tag and link for the ticket (requires --ticket)")
+	return command
 }
 
 func init() {

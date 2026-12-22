@@ -6,6 +6,7 @@ import (
 	"gnote/config"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -80,6 +81,113 @@ func assertFailedOnce(t *testing.T, result ticketResult, message string) {
 	}
 	if result.stdout != "" {
 		t.Errorf("expected nothing on stdout, got %q", result.stdout)
+	}
+}
+
+func assertTicketFiles(t *testing.T, folder, ticket string) {
+	t.Helper()
+	want := []string{ticket + ".md", "Investigation.md", "TODO.md"}
+	if got := fileNames(t, folder); !slices.Equal(got, want) {
+		t.Errorf("expected files %v, got %v", want, got)
+	}
+}
+
+func TestTicketFlagsCreateProjectWithoutPrompting(t *testing.T) {
+	testCases := []struct {
+		name string
+		args []string
+		tag  string
+		link string
+	}{
+		{
+			name: "with a tag",
+			args: []string{"--ticket", "ABC-123 Short title", "--tag", "My Tag"},
+			tag:  "  - 'My_Tag'\n",
+			link: `link: "[[My Tag]]"`,
+		},
+		{
+			name: "without a tag",
+			args: []string{"--ticket", "ABC-123 Short title"},
+			tag:  "  - ''\n",
+			link: `link: "[[]]"`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			folder := filepath.Join(useTempVault(t), "ABC-123 Short title")
+			form := &fakeForm{}
+
+			result := runTicket(form, tc.args...)
+
+			if result.err != nil {
+				t.Fatal(result.err)
+			}
+			if form.calls != 0 {
+				t.Error("expected no prompt")
+			}
+			if result.stdout != folder+"\n" {
+				t.Errorf("expected folder path on stdout, got %q", result.stdout)
+			}
+			assertTicketFiles(t, folder, "ABC-123 Short title")
+			main, err := os.ReadFile(filepath.Join(folder, "ABC-123 Short title.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{tc.tag, tc.link} {
+				if !strings.Contains(string(main), want) {
+					t.Errorf("expected %q in %q", want, main)
+				}
+			}
+		})
+	}
+}
+
+func TestTicketWithoutFlagsUsesTheForm(t *testing.T) {
+	folder := filepath.Join(useTempVault(t), "ABC-123")
+	form := &fakeForm{ticketArgs: TicketArgs{Ticket: "ABC-123"}}
+
+	result := runTicket(form)
+
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	if form.calls != 1 {
+		t.Errorf("expected the form once, got %d", form.calls)
+	}
+	assertTicketFiles(t, folder, "ABC-123")
+}
+
+func TestTicketRejectsBadFlagsWithoutPrompting(t *testing.T) {
+	testCases := []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{"empty ticket", []string{"--ticket", ""}, "must not be empty"},
+		{"blank ticket", []string{"--ticket", "  "}, "must not be empty"},
+		{"path in ticket", []string{"--ticket", "ABC/123"}, "path separator"},
+		{"tag alone", []string{"--tag", "My Tag"}, "--tag requires --ticket"},
+		{"unquoted title", []string{"--ticket", "ABC-123", "Short", "title"}, "unknown command"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			projects := useTempVault(t)
+			form := &fakeForm{ticketArgs: TicketArgs{Ticket: "ABC-123"}}
+
+			result := runTicket(form, tc.args...)
+
+			if result.err == nil || !strings.Contains(result.err.Error(), tc.message) {
+				t.Errorf("expected error containing %q, got %v", tc.message, result.err)
+			}
+			if form.calls != 0 {
+				t.Error("expected no fallback to the form")
+			}
+			if names := fileNames(t, projects); len(names) != 0 {
+				t.Errorf("expected nothing to be created, got %v", names)
+			}
+		})
 	}
 }
 
