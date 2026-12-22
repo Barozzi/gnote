@@ -182,12 +182,20 @@ func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "ticket",
 		Short: "Create a new project folder populated with default files",
-		Long: `Follow a prompt to create a project folder containing:
-  1. Project description file
-  2. Investigation file
-  3. TODO file
-  4. Possibly, Estimate file
-  `,
+		Long: `Create a project folder in your projects directory containing:
+  1. <ticket>.md, the ticket description
+  2. TODO.md
+  3. Investigation.md
+
+Without flags, an interactive form asks for the details. With --ticket, the
+folder is created without prompting; --tag is optional.
+
+The ticket is used as the folder name, so it cannot contain "/" or "\".
+The tag is used as typed for the link, with spaces replaced by underscores
+for the tag. On success the path of the new folder is printed. An existing
+folder is never changed.`,
+		Example: `  gnote ticket
+  gnote ticket --ticket "ABC-123 Short title" --tag "My Tag"`,
 		// Rejects the leftover words of an unquoted --ticket value.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

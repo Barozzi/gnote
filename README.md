@@ -37,6 +37,20 @@ We use Jira at work and each time I pull a new ticket, I make a note folder to t
 
 I organize my notes using the PARA method.
 
+`gnote ticket` creates a folder in the projects directory with three files: `<ticket>.md`, `TODO.md` and `Investigation.md`.
+
+Run it without flags to fill in an interactive form, or pass flags so that scripts and agents can call it without prompts:
+
+```
+$ gnote ticket --ticket "ABC-123 Short title" --tag "My Tag"
+/path/to/vault/01-projects/ABC-123 Short title
+```
+
+- `--ticket` names the folder and main file. It cannot be blank, `.`, `..`, or contain `/` or `\`.
+- `--tag` is optional and requires `--ticket`. The note links to `[[My Tag]]` and is tagged `My_Tag`.
+
+The new folder's path is printed to stdout. On failure, including when the folder already exists, the command exits non-zero and prints the error to stderr.
+
 ```
 $ gnote
  ▗▄▄▖▗▖  ▗▖ ▗▄▖▗▄▄▄▖▗▄▄▄▖
