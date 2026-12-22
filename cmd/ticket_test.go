@@ -6,9 +6,12 @@ import (
 	"gnote/config"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 type fakeForm struct {
@@ -93,33 +96,67 @@ func assertTicketFiles(t *testing.T, folder, ticket string) {
 	}
 }
 
+// readNote splits a ticket's main note into its parsed YAML header and its body.
+func readNote(t *testing.T, folder, ticket string) (map[string]any, string) {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(folder, ticket+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.SplitN(string(content), "---\n", 3)
+	if len(parts) != 3 {
+		t.Fatalf("expected front matter in %q", content)
+	}
+	header := map[string]any{}
+	if err := yaml.Unmarshal([]byte(parts[1]), &header); err != nil {
+		t.Fatalf("invalid front matter %q: %v", parts[1], err)
+	}
+	return header, parts[2]
+}
+
 func TestTicketFlagsCreateProjectWithoutPrompting(t *testing.T) {
 	testCases := []struct {
-		name string
-		args []string
-		tag  string
-		link string
+		name   string
+		ticket string
+		tag    []string
+		tags   []any
+		link   string
 	}{
 		{
-			name: "with a tag",
-			args: []string{"--ticket", "ABC-123 Short title", "--tag", "My Tag"},
-			tag:  "  - 'My_Tag'\n",
-			link: `link: "[[My Tag]]"`,
+			name:   "with a tag",
+			ticket: "ABC-123 Short title",
+			tag:    []string{"--tag", "My Tag"},
+			tags:   []any{"My_Tag"},
+			link:   "[[My Tag]]",
 		},
 		{
-			name: "without a tag",
-			args: []string{"--ticket", "ABC-123 Short title"},
-			tag:  "  - ''\n",
-			link: `link: "[[]]"`,
+			name:   "without a tag",
+			ticket: "ABC-123 Short title",
+			tags:   []any{},
+			link:   "",
+		},
+		{
+			name:   "colon in ticket, apostrophe in tag",
+			ticket: "ABC-1 Fix: crash",
+			tag:    []string{"--tag", "O'Brien"},
+			tags:   []any{"O'Brien"},
+			link:   "[[O'Brien]]",
+		},
+		{
+			name:   "hash in ticket, quotes in tag",
+			ticket: "ABC-2 Fix #42",
+			tag:    []string{"--tag", `team "A"`},
+			tags:   []any{`team_"A"`},
+			link:   `[[team "A"]]`,
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			folder := filepath.Join(useTempVault(t), "ABC-123 Short title")
+			folder := filepath.Join(useTempVault(t), tc.ticket)
 			form := &fakeForm{}
 
-			result := runTicket(form, tc.args...)
+			result := runTicket(form, append([]string{"--ticket", tc.ticket}, tc.tag...)...)
 
 			if result.err != nil {
 				t.Fatal(result.err)
@@ -130,15 +167,15 @@ func TestTicketFlagsCreateProjectWithoutPrompting(t *testing.T) {
 			if result.stdout != folder+"\n" {
 				t.Errorf("expected folder path on stdout, got %q", result.stdout)
 			}
-			assertTicketFiles(t, folder, "ABC-123 Short title")
-			main, err := os.ReadFile(filepath.Join(folder, "ABC-123 Short title.md"))
-			if err != nil {
-				t.Fatal(err)
+			assertTicketFiles(t, folder, tc.ticket)
+
+			header, body := readNote(t, folder, tc.ticket)
+			want := map[string]any{"id": tc.ticket, "aliases": []any{}, "tags": tc.tags, "link": tc.link}
+			if !reflect.DeepEqual(header, want) {
+				t.Errorf("expected front matter %#v, got %#v", want, header)
 			}
-			for _, want := range []string{tc.tag, tc.link} {
-				if !strings.Contains(string(main), want) {
-					t.Errorf("expected %q in %q", want, main)
-				}
+			if heading := "# [[" + tc.ticket + "]]\n"; !strings.Contains(body, heading) {
+				t.Errorf("expected %q in %q", heading, body)
 			}
 		})
 	}

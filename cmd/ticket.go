@@ -12,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 type TicketArgs struct {
@@ -19,6 +20,24 @@ type TicketArgs struct {
 	Tag      string
 	Link     string
 	Estimate int
+}
+
+type noteFrontMatter struct {
+	ID      string   `yaml:"id"`
+	Aliases []string `yaml:"aliases"`
+	Tags    []string `yaml:"tags"`
+	Link    string   `yaml:"link"`
+}
+
+// FrontMatter renders the YAML header of the ticket's main note.
+func (t TicketArgs) FrontMatter() (string, error) {
+	header := noteFrontMatter{ID: t.Ticket, Aliases: []string{}, Tags: []string{}}
+	if strings.TrimSpace(t.Link) != "" {
+		header.Tags = []string{t.Tag}
+		header.Link = fmt.Sprintf("[[%s]]", t.Link)
+	}
+	encoded, err := yaml.Marshal(header)
+	return string(encoded), err
 }
 
 // UserInputCollector interface
@@ -277,12 +296,7 @@ func estimateTemplate() *template.Template {
 
 func descTemplate() *template.Template {
 	const tmpl = `---
-id: {{.Ticket}} 
-aliases: 
-tags:
-  - '{{.Tag}}'
-link: "[[{{.Link}}]]"
----
+{{.FrontMatter}}---
 
 # [[{{.Ticket}}]]
 
