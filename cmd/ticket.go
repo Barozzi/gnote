@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"gnote/config"
+	"io/fs"
 	"os"
 	"strings"
 	"text/template"
@@ -118,62 +120,81 @@ func NewProjectCreator(cfg *config.Config, fileGenerators []FileGenerator) *Proj
 	return &ProjectCreator{cfg: cfg, fileGenerators: fileGenerators}
 }
 
-func (pc *ProjectCreator) CreateProject(ticketArgs TicketArgs) error {
+// CreateProject creates the ticket's folder and files and returns the folder path.
+func (pc *ProjectCreator) CreateProject(ticketArgs TicketArgs) (string, error) {
+	if err := validateTicketName(ticketArgs.Ticket); err != nil {
+		return "", err
+	}
+
 	projectPath := fmt.Sprintf("%s/%s/%s", pc.cfg.VaultPath, pc.cfg.ProjectsPath, ticketArgs.Ticket)
-	err := createProjectFolder(projectPath)
-	if err != nil {
-		return err
+	if err := createProjectFolder(projectPath); err != nil {
+		return "", err
 	}
 
 	for _, generator := range pc.fileGenerators {
-		err := generator.Generate(ticketArgs, pc.cfg)
-		if err != nil {
-			return err
+		if err := generator.Generate(ticketArgs, pc.cfg); err != nil {
+			return "", fmt.Errorf("creating project files: %w", err)
 		}
 	}
 
+	return projectPath, nil
+}
+
+// validateTicketName rejects names that cannot be a single new folder.
+func validateTicketName(ticket string) error {
+	switch {
+	case strings.TrimSpace(ticket) == "":
+		return errors.New("ticket must not be empty")
+	case ticket == "." || ticket == "..":
+		return fmt.Errorf("ticket must not be %q", ticket)
+	case strings.ContainsAny(ticket, `/\`):
+		return fmt.Errorf("ticket %q must not contain a path separator", ticket)
+	}
 	return nil
 }
 
-// ticketCmd represents the ticket command
-var ticketCmd = &cobra.Command{
-	Use:   "ticket",
-	Short: "Create a new project folder populated with default files",
-	Long: `Follow a prompt to create a project folder containing:
+func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
+	return &cobra.Command{
+		Use:   "ticket",
+		Short: "Create a new project folder populated with default files",
+		Long: `Follow a prompt to create a project folder containing:
   1. Project description file
   2. Investigation file
   3. TODO file
   4. Possibly, Estimate file
   `,
-	Run: func(cmd *cobra.Command, args []string) {
-		cfg, err := config.ReadConfig()
-		if err != nil {
-			fmt.Println("Error reading config:", err)
-			return
-		}
-		collector := &HuhInputCollector{}
-		ticketArgs, err := collector.Collect()
-		if err != nil {
-			fmt.Println(err)
-			return
-		}
+		RunE: func(cmd *cobra.Command, args []string) error {
+			// Errors from here on are not usage mistakes.
+			cmd.SilenceUsage = true
 
-		todoGenerator := &TodoFileGenerator{TemplateInfo{todoTemplate()}}
-		descGenerator := &DescFileGenerator{TemplateInfo{descTemplate()}}
-		// estimateGenerator := &EstimateFileGenerator{TemplateInfo{estimateTemplate()}}
-		investigationGenerator := &InvestigationFileGenerator{TemplateInfo{investigationTemplate()}}
+			cfg, err := config.ReadConfig()
+			if err != nil {
+				return fmt.Errorf("reading config: %w", err)
+			}
+			ticketArgs, err := formCollector.Collect()
+			if err != nil {
+				return fmt.Errorf("collecting ticket details: %w", err)
+			}
 
-		creator := NewProjectCreator(cfg, []FileGenerator{descGenerator, todoGenerator, investigationGenerator})
+			todoGenerator := &TodoFileGenerator{TemplateInfo{todoTemplate()}}
+			descGenerator := &DescFileGenerator{TemplateInfo{descTemplate()}}
+			// estimateGenerator := &EstimateFileGenerator{TemplateInfo{estimateTemplate()}}
+			investigationGenerator := &InvestigationFileGenerator{TemplateInfo{investigationTemplate()}}
 
-		err = creator.CreateProject(ticketArgs)
-		if err != nil {
-			fmt.Println(err)
-		}
-	},
+			creator := NewProjectCreator(cfg, []FileGenerator{descGenerator, todoGenerator, investigationGenerator})
+
+			projectPath, err := creator.CreateProject(ticketArgs)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), projectPath)
+			return nil
+		},
+	}
 }
 
 func init() {
-	rootCmd.AddCommand(ticketCmd)
+	rootCmd.AddCommand(newTicketCmd(&HuhInputCollector{}))
 }
 
 func investigationTemplate() *template.Template {
@@ -247,21 +268,26 @@ func todoTemplate() *template.Template {
 }
 
 func writeProjectFile(ticketT *template.Template, ticketArgs TicketArgs, fpath string) error {
-	var file *os.File
 	_, err := os.Stat(fpath)
-	if os.IsNotExist(err) {
-		file, _ = os.Create(fpath)
-		defer file.Close()
-		return ticketT.Execute(file, ticketArgs)
-	} else {
+	if err == nil {
 		return nil
 	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	file, err := os.Create(fpath)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return ticketT.Execute(file, ticketArgs)
 }
 
 func createProjectFolder(projectPath string) error {
 	err := os.Mkdir(projectPath, os.ModePerm)
-	if err != nil {
-		return err
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("project already exists, nothing changed: %s", projectPath)
 	}
-	return nil
+	return err
 }
