@@ -70,8 +70,7 @@ Available Commands:
   completion  Generate the autocompletion script for the specified shell
   day         Create a new DevLog for the current day.
   help        Help about any command
-  search      Search all DevLogs for a string match
-  ticket      Create a new unit of work folder with a standard set of files.
+  ticket      Create a new project folder populated with default files
 
 Flags:
   -h, --help     help for gnote
