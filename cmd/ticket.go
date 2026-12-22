@@ -172,7 +172,7 @@ func (pc *ProjectCreator) CreateProject(ticketArgs TicketArgs) (string, error) {
 	return projectPath, nil
 }
 
-// validateTicketName rejects names that cannot be a single new folder.
+// validateTicketName rejects names that cannot hold a ticket folder and its files.
 func validateTicketName(ticket string) error {
 	switch {
 	case strings.TrimSpace(ticket) == "":
@@ -181,6 +181,8 @@ func validateTicketName(ticket string) error {
 		return fmt.Errorf("ticket must not be %q", ticket)
 	case strings.ContainsAny(ticket, `/\`):
 		return fmt.Errorf("ticket %q must not contain a path separator", ticket)
+	case strings.EqualFold(ticket, "TODO") || strings.EqualFold(ticket, "Investigation"):
+		return fmt.Errorf("ticket %q is reserved: its note would collide with a generated file", ticket)
 	}
 	return nil
 }
@@ -209,7 +211,8 @@ func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
 Without flags, an interactive form asks for the details. With --ticket, the
 folder is created without prompting; --tag is optional.
 
-The ticket is used as the folder name, so it cannot contain "/" or "\".
+The ticket is used as the folder name, so it cannot contain "/" or "\", and
+it cannot be "TODO" or "Investigation" (any case), which name generated files.
 The tag is used as typed for the link, with spaces replaced by underscores
 for the tag. On success the path of the new folder is printed. An existing
 folder is never changed.`,

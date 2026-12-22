@@ -229,14 +229,31 @@ func TestTicketRejectsBadFlagsWithoutPrompting(t *testing.T) {
 	}
 }
 
-func TestTicketRejectsNamesThatAreNotASingleFolder(t *testing.T) {
-	for _, ticket := range []string{"", "   ", ".", "..", "ABC/123", `ABC\123`, "../ABC-123"} {
-		t.Run(ticket, func(t *testing.T) {
+func TestTicketRejectsUnusableNames(t *testing.T) {
+	testCases := []struct {
+		ticket  string
+		message string
+	}{
+		{"", "must not be empty"},
+		{"   ", "must not be empty"},
+		{".", "must not be"},
+		{"..", "must not be"},
+		{"ABC/123", "path separator"},
+		{`ABC\123`, "path separator"},
+		{"../ABC-123", "path separator"},
+		{"TODO", "is reserved"},
+		{"todo", "is reserved"},
+		{"Investigation", "is reserved"},
+		{"INVESTIGATION", "is reserved"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.ticket, func(t *testing.T) {
 			projects := useTempVault(t)
 
-			result := runTicket(&fakeForm{ticketArgs: TicketArgs{Ticket: ticket}})
+			result := runTicket(&fakeForm{ticketArgs: TicketArgs{Ticket: tc.ticket}})
 
-			assertFailedOnce(t, result, "ticket")
+			assertFailedOnce(t, result, tc.message)
 			if names := fileNames(t, projects); len(names) != 0 {
 				t.Errorf("expected nothing to be created, got %v", names)
 			}
