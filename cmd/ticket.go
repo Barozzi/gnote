@@ -211,11 +211,13 @@ func newTicketCmd(formCollector UserInputCollector) *cobra.Command {
 Without flags, an interactive form asks for the details. With --ticket, the
 folder is created without prompting; --tag is optional.
 
-The ticket is used as the folder name, so it cannot contain "/" or "\", and
-it cannot be "TODO" or "Investigation" (any case), which name generated files.
-The tag is used as typed for the link, with spaces replaced by underscores
-for the tag. On success the path of the new folder is printed. An existing
-folder is never changed.`,
+The ticket is used as the folder name. It cannot be blank, ".", "..", "TODO"
+or "Investigation" (any case), or contain "/" or "\".
+
+A tag of "My Tag" links the note to [[My Tag]] and tags it My_Tag.
+
+On success, the path of the new folder is printed. If the folder already
+exists, the command fails and changes nothing.`,
 		Example: `  gnote ticket
   gnote ticket --ticket "ABC-123 Short title" --tag "My Tag"`,
 		// Rejects the leftover words of an unquoted --ticket value.
