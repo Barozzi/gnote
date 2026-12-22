@@ -87,6 +87,7 @@ func assertFailedOnce(t *testing.T, result ticketResult, message string) {
 func assertTicketFiles(t *testing.T, folder, ticket string) {
 	t.Helper()
 	want := []string{ticket + ".md", "Investigation.md", "TODO.md"}
+	slices.Sort(want)
 	if got := fileNames(t, folder); !slices.Equal(got, want) {
 		t.Errorf("expected files %v, got %v", want, got)
 	}
@@ -251,13 +252,13 @@ func TestTicketReportsRuntimeFailuresWithoutUsage(t *testing.T) {
 			message: "form aborted",
 		},
 		{
-			name: "file cannot be created",
+			name: "file path cannot be checked",
 			arrange: func(t *testing.T) UserInputCollector {
 				useTempVault(t)
 				// Fits the 255 byte name limit as a folder, but not once ".md" is added.
 				return &fakeForm{ticketArgs: TicketArgs{Ticket: strings.Repeat("a", 253)}}
 			},
-			message: "creating project files",
+			message: "creating project files: stat ",
 		},
 	}
 
