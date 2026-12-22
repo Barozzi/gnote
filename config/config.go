@@ -23,6 +23,9 @@ func ReadConfig() (*Config, error) {
 		return ReadConfigMock()
 	}
 	usr, err := user.Current()
+	if err != nil {
+		return nil, fmt.Errorf("resolve current user: %w", err)
+	}
 	path := fmt.Sprintf("%s/.config/gnote/gnote.yaml", usr.HomeDir)
 	file, err := os.Open(path)
 	if err != nil {
